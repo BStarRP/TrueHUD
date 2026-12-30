@@ -279,6 +279,15 @@ namespace Scaleform
 		maxMagicka = permanentMagicka + temporaryMagicka;
 		maxMagicka /= (1.f - _magickaPenaltyPct);
 		magicka = actorValueOwner->GetActorValue(RE::ActorValue::kMagicka);
+		// SkyMP can reserve native magicka to let an underfunded cast finish.
+		RE::GFxValue balance;
+		if (_view->GetVariable(&balance, "_root.skyMpMagicka") && balance.IsNumber() && balance.GetNumber() >= 0.0) {
+			RE::GFxValue extra;
+			if (_view->GetVariable(&extra, "_root.skyMpMagickaExtra") && extra.IsNumber()) {
+				maxMagicka = (std::max)(0.f, maxMagicka - static_cast<float>(extra.GetNumber()) / (1.f - _magickaPenaltyPct));
+			}
+			magicka = (std::min)(maxMagicka, static_cast<float>(balance.GetNumber()));
+		}
 
 		RE::ActorPtr mount;
 		bool bIsInMountMode = false;
