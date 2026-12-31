@@ -8,6 +8,7 @@
 #include "Scaleform/TrueHUDMenu.h"
 
 class HUDHandler :
+	public RE::BSTEventSink<SKSE::ModCallbackEvent>,
 	public RE::BSTEventSink<RE::TESCombatEvent>,
 	public RE::BSTEventSink<RE::TESDeathEvent>,
 	public RE::BSTEventSink<RE::TESEnterBleedoutEvent>,
@@ -32,6 +33,15 @@ public:
 	}
 
 	static void Register();
+	virtual EventResult ProcessEvent(const SKSE::ModCallbackEvent* a_event, RE::BSTEventSource<SKSE::ModCallbackEvent>*) override;
+	struct CombatInfo
+	{
+		uint32_t level;
+		bool boss;
+		int soul = -1;
+		CreatureType type = CreatureType::None;
+	};
+	CombatInfo GetCombatInfo(RE::ObjectRefHandle a_handle, uint32_t a_nativeLevel) const;
 
 	virtual EventResult ProcessEvent(const RE::TESCombatEvent* a_event, RE::BSTEventSource<RE::TESCombatEvent>* a_eventSource) override;
 	virtual EventResult ProcessEvent(const RE::TESDeathEvent* a_event, RE::BSTEventSource<RE::TESDeathEvent>* a_eventSource) override;
@@ -141,6 +151,7 @@ private:
 	void AddHUDTask(HUDTask a_task);
 
 	mutable Lock _lock;
+	std::unordered_map<RE::ObjectRefHandle, CombatInfo> _combatInfo;
 	std::queue<HUDTask> _taskQueue;
 
 	RE::ObjectRefHandle _currentTarget;

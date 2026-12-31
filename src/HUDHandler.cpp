@@ -6,6 +6,7 @@
 
 void HUDHandler::Register()
 {
+	SKSE::GetModCallbackEventSource()->AddEventSink(HUDHandler::GetSingleton());
 	auto scriptEventSourceHolder = RE::ScriptEventSourceHolder::GetSingleton();
 	scriptEventSourceHolder->GetEventSource<RE::TESCombatEvent>()->AddEventSink(HUDHandler::GetSingleton());
 	logger::info("Registered {}"sv, typeid(RE::TESCombatEvent).name());
@@ -18,6 +19,42 @@ void HUDHandler::Register()
 	auto ui = RE::UI::GetSingleton();
 	ui->AddEventSink<RE::MenuOpenCloseEvent>(HUDHandler::GetSingleton());
 	logger::info("Registered {}"sv, typeid(RE::MenuOpenCloseEvent).name());
+}
+
+HUDHandler::EventResult HUDHandler::ProcessEvent(const SKSE::ModCallbackEvent* a_event, RE::BSTEventSource<SKSE::ModCallbackEvent>*)
+{
+	if (a_event && a_event->eventName == "SkyMP_CombatLevel" && a_event->sender &&
+		a_event->numArg >= 1 && a_event->numArg <= 65535) {
+		if (auto actor = a_event->sender->As<RE::Actor>()) {
+			// SkyMP sends rank:type:soul. A missing soul keeps the native indicator.
+			const std::string_view data = a_event->strArg.c_str();
+			CombatInfo info{ static_cast<uint32_t>(a_event->numArg), data.starts_with("boss") };
+			const auto first = data.find(':');
+			const auto last = data.rfind(':');
+			if (first < last && last + 2 == data.size() && data.back() >= '0' && data.back() <= '6') {
+				info.soul = data.back() - '0';
+				const auto type = data.substr(first + 1, last - first - 1);
+				if (type == "undead") info.type = CreatureType::Undead;
+				else if (type == "construct") info.type = CreatureType::Construct;
+				else if (type == "daedra") info.type = CreatureType::Daedra;
+				else if (type == "summoned") info.type = CreatureType::Summoned;
+				else if (type == "pet") info.type = CreatureType::Pet;
+			}
+			Locker locker(_lock);
+			_combatInfo[actor->GetHandle()] = info;
+			if (_combatInfo.size() % 128 == 0) {
+				std::erase_if(_combatInfo, [](const auto& entry) { return !entry.first.get(); });
+			}
+		}
+	}
+	return EventResult::kContinue;
+}
+
+HUDHandler::CombatInfo HUDHandler::GetCombatInfo(RE::ObjectRefHandle a_handle, uint32_t a_nativeLevel) const
+{
+	Locker locker(_lock);
+	auto it = _combatInfo.find(a_handle);
+	return it == _combatInfo.end() ? CombatInfo{ a_nativeLevel, false } : it->second;
 }
 
 // On combat start, add info/boss bar; on combat end, remove bar
@@ -760,8 +797,8 @@ bool HUDHandler::CheckActorForBoss(RE::ObjectRefHandle a_refHandle)
 
 void HUDHandler::OnPreLoadGame()
 {
-	//RemoveAllWidgets();
-	//_bossTargets.clear();
+	Locker locker(_lock);
+	_combatInfo.clear();
 }
 
 void HUDHandler::OnSettingsUpdated()

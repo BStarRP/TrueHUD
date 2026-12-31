@@ -1,6 +1,8 @@
 #pragma once
 #include "TrueHUDAPI.h"
 
+enum class CreatureType : uint8_t { None, Undead, Construct, Daedra, Summoned, Pet };
+
 namespace Scaleform
 {
 	class InfoBarBase : public TRUEHUD_API::WidgetBase
@@ -59,6 +61,11 @@ namespace Scaleform
 
 		virtual void UpdateInfo();
 
+		void UpdateBadges(uint32_t level, bool boss, CreatureType type);
+		CreatureType _badgeType = CreatureType::None;
+		int _lastSoul = -1;
+		uint32_t _badgeLevel = 0;
+		bool _badgeBoss = false;
 		bool _bIsOffscreen = false;
 
 		BarType _barType;
