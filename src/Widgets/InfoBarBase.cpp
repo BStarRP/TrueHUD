@@ -19,7 +19,13 @@ namespace
 		return Tier::Legendary;
 	}
 
-	constexpr uint32_t tierColors[] = { 0x9D9E9E, 0x7175D6, 0x5DAD60, 0xC5D321, 0xA062C9, 0xE89555 };
+	constexpr uint32_t tierColors[] = { 0x9D9E9E, 0x7175D6, 0x5DAD60, 0xC5D321, 0xA062C9, 0xE89555,
+		0xF97832, 0xFF5324, 0xFF3030 };
+	constexpr unsigned LegendaryMarks(uint32_t level)
+	{
+		return level >= 140 ? 3 : level >= 120 ? 2 : level >= 100 ? 1 : 0;
+	}
+
 	constexpr uint32_t ink = 0x19151B;
 
 	// Local coordinates in the indicator clip. The wide boss bar centers its larger soul gem at x = -22.6.
@@ -32,7 +38,7 @@ namespace
 	void DrawBadges(RE::GFxValue& clip, Tier tier, unsigned pluses, bool boss, double tierX, CreatureType type, uint8_t wildlife)
 	{
 		using Value = RE::GFxValue;
-		const auto color = tierColors[static_cast<size_t>(tier)];
+		const auto color = tierColors[static_cast<size_t>(tier) + pluses];
 		double center = rowX + rowStep;
 		double yOffset = rowY;
 		double scale = 0.61;
@@ -161,15 +167,41 @@ namespace
 			shape(0xFFF1CA, {{0,-4},{2,0},{0,2},{-2,0}}, 0.8);
 			break;
 		case Tier::Legendary:
-			shape(color, {{-10,-10},{-4,-5},{0,-7},{4,-5},{10,-10},{8,-2},{6,0},{8,3},
-				{4,4},{3,9},{-3,9},{-4,4},{-8,3},{-6,0},{-8,-2}});
+			if (pluses) {
+				constexpr uint32_t gold = 0xFFDA80;
+				const bool crowned = pluses == 3;
+				scale = 0.68;
+				yOffset = 1.5;
+				for (double s : {-1., 1.}) {
+					if (pluses >= 2) {
+						shape(color, {{5*s,-2},{15*s,-8},{13*s,-2},{10*s,0},{13*s,0},{10*s,4},{6*s,5},{5*s,2}}, 1.25);
+						shape(crowned ? gold : 0xFFBE74, {{8*s,-1},{13*s,-5},{12*s,-2},{8*s,0}}, 0);
+					}
+					shape(crowned ? gold : color, {{2*s,-4},{6*s,-6},{9*s,-9},{10*s,-13},{11*s,-8},{10*s,-5},{7*s,-1},{4*s,1}}, 1.25);
+					shape(0xFFF0CE, {{7*s,-5},{10.6*s,-10},{9*s,-5}}, 0);
+				}
+				shape(color, {{-8,-7},{-3,-5},{0,-7},{3,-5},{8,-7},{7,-1},{5,1},{7,3},{4,4},{2.5,8},
+					{-2.5,8},{-4,4},{-7,3},{-5,1},{-7,-1}}, 1.25);
+				if (crowned) {
+					shape(gold, {{-6.5,-11},{-2.6,-8.7},{0,-15},{2.6,-8.7},{6.5,-11},{4.2,-5},{-4.2,-5}}, 1.25);
+					shape(0x873734, {{0,-11},{1.6,-8},{0,-6.6},{-1.6,-8}}, 0);
+				} else {
+					shape(gold, {{0,-10},{2.4,-6},{0,-3},{-2.4,-6}}, 1.25);
+				}
+			} else {
+				shape(color, {{-10,-10},{-4,-5},{0,-7},{4,-5},{10,-10},{8,-2},{6,0},{8,3},
+					{4,4},{3,9},{-3,9},{-4,4},{-8,3},{-6,0},{-8,-2}});
+			}
 			for (double s : {-1., 1.}) {
 				shape(ink, {{6*s,-3},{4*s,2},{1*s,2},{1*s,0}}, 0);
 				shape(ink, {{1*s,4},{2*s,7},{0.5*s,7}}, 0);
+				if (pluses) shape(0xFFF1BE, {{4.6*s,-0.9},{3.6*s,0.8},{2*s,0.8}}, 0);
 			}
 			break;
 		}
 
+		scale = 0.9;
+		yOffset = 0;
 		for (unsigned i = 0; i < pluses; ++i) {
 			const double x = -(boss ? 26. : 21.) - 11 * i;
 			for (bool outline : { true, false }) {
@@ -314,7 +346,7 @@ namespace Scaleform
 			place("SoulIcon", 0., wide ? 66. : 50.);
 		}
 		if (level) {
-			const unsigned marks = level >= 120 ? 2 : level >= 100 ? 1 : 0;
+			const auto marks = LegendaryMarks(level);
 			const double tierX = soulMode ? (wide ? anchor : -5.5) : anchor - (wide ? 38 : 32);
 			DrawBadges(badge, CombatTier(level), marks, boss, tierX, type, wildlife);
 		}
@@ -525,7 +557,7 @@ namespace Scaleform
 			levelColor = Settings::uTeammateColor;
 			outlineColor = Settings::uTeammateColorOutline;
 		} else {
-			levelColor = tierColors[static_cast<size_t>(CombatTier(targetLevel))];
+			levelColor = tierColors[static_cast<size_t>(CombatTier(targetLevel)) + LegendaryMarks(targetLevel)];
 			if (Settings::bInfoBarLevelColorOutline) {
 				outlineColor = levelColor;
 			}
