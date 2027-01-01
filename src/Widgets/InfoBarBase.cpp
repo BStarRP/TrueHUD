@@ -25,21 +25,19 @@ namespace
 	// Local coordinates in the indicator clip. The wide boss bar centers its larger soul gem at x = -22.6.
 	struct Point { double x, y; };
 
-	void DrawBadges(RE::GFxValue& clip, Tier tier, unsigned pluses, bool boss, bool bossBar, CreatureType type)
+	constexpr double rowX = 19;
+	constexpr double rowY = 25;
+	constexpr double rowStep = 18;
+
+	void DrawBadges(RE::GFxValue& clip, Tier tier, unsigned pluses, bool boss, double tierX, CreatureType type, uint8_t wildlife)
 	{
 		using Value = RE::GFxValue;
 		const auto color = tierColors[static_cast<size_t>(tier)];
-		// Pack badges from the native gem out. The tier and its marks stay together.
-		double edge = bossBar ? -41 : -14;
-		double center = 0;
-		double scale = 1;
-		const auto slot = [&](double radius, double size) {
-			scale = size;
-			center = edge - 3 - radius * size;
-			edge = center - radius * size;
-		};
+		double center = rowX + rowStep;
+		double yOffset = rowY;
+		double scale = 0.61;
 		const auto point = [&](const char* op, Point p) {
-			clip.Invoke(op, std::array<Value, 2>{ center + p.x * scale, p.y * scale });
+			clip.Invoke(op, std::array<Value, 2>{ center + p.x * scale, yOffset + p.y * scale });
 		};
 		const auto shape = [&](uint32_t fill, std::initializer_list<Point> path, double stroke = 1.6) {
 			if (stroke > 0) {
@@ -56,9 +54,11 @@ namespace
 			clip.Invoke("endFill");
 		};
 
-		if (type != CreatureType::None) {
-			slot(12, 1);
+		const auto disc = [&]() {
 			shape(0x24202B, {{-12,0},{-9,-9},{0,-12},{9,-9},{12,0},{9,9},{0,12},{-9,9}});
+		};
+		if (type != CreatureType::None) {
+			disc();
 			switch (type) {
 			case CreatureType::Undead:
 				shape(0xDEE5D0, {{-6,5},{-6,-4},{-3,-8},{3,-8},{6,-4},{6,5},{8,5},{8,7},{-8,7},{-8,5}}, 0);
@@ -73,15 +73,30 @@ namespace
 				shape(0xFF7751, {{-8,-9},{-3,-5},{0,-6},{3,-5},{8,-9},{6,-3},{8,1},{6,6},{0,10},{-6,6},{-8,1},{-6,-3}}, 0);
 				shape(ink, {{0,-4},{3,0},{2,4},{0,7},{-2,4},{-3,0}}, 0);
 				break;
-			case CreatureType::Pet:
-				shape(0x91E6CC, {{-7,5},{-3,0},{0,-1},{3,0},{7,5},{6,8},{3,8},{0,7},{-3,8},{-6,8}}, 0);
+			case CreatureType::Humanoid:
+				shape(0xACDAFA, {{-4,-5},{-2,-8},{2,-8},{4,-5},{4,-2},{2,1},{8,4},{8,7},{-8,7},{-8,4},{-2,1},{-4,-2}}, 0);
+				break;
+			case CreatureType::Creature:
+				shape(0xF1BE90, {{-9,-8},{-3,-4},{3,-4},{9,-8},{7,1},{3,8},{-3,8},{-7,1}}, 0);
 				for (int side : {-1, 1}) {
-					const double x = 3 * side;
-					shape(0x91E6CC, {{x-2,-6},{x,-9},{x+2,-6},{x+2,-4},{x,-3},{x-2,-4}}, 0);
-					const double y = 8 * side;
-					shape(0x91E6CC, {{y-2,-2},{y,-5},{y+2,-2},{y,1}}, 0);
+					shape(0x24202B, {{5.*side,-1},{1.*side,1},{2.*side,4},{5.*side,2}}, 0);
 				}
 				break;
+			case CreatureType::Dragon:
+				shape(0xFD9574, {{-10,-7},{-3,-4},{0,-9},{3,-4},{10,-7},{6,5},{4,0},{1,3},{0,9},{-1,3},{-4,0},{-6,5}}, 0);
+				break;
+			case CreatureType::Animal:
+			case CreatureType::Pet: {
+				const auto paw = type == CreatureType::Pet ? 0x91E6CC : 0xFFD49A;
+				shape(paw, {{-7,5},{-3,0},{0,-1},{3,0},{7,5},{6,8},{3,8},{0,7},{-3,8},{-6,8}}, 0);
+				for (int side : {-1, 1}) {
+					const double x = 3 * side;
+					shape(paw, {{x-2,-6},{x,-9},{x+2,-6},{x+2,-4},{x,-3},{x-2,-4}}, 0);
+					const double y = 8 * side;
+					shape(paw, {{y-2,-2},{y,-5},{y+2,-2},{y,1}}, 0);
+				}
+				break;
+			}
 			case CreatureType::Summoned:
 				// Reduced Conjuration gate from Mereth skillIcons g40 (Game Icons, CC BY 3.0).
 				shape(0xD1ABFF, {{-9,-9},{0,-7},{9,-9},{9,-6},{6,-5},{9,8},{5,8},{3,-4},{-3,-4},{-5,8},{-9,8},{-6,-5},{-9,-6}}, 0);
@@ -90,19 +105,33 @@ namespace
 			default:
 				break;
 			}
+			center += rowStep;
+		}
+		if (wildlife & 1) {
+			disc();
+			shape(0xFFB55E, {{-8,5},{-1,-2},{-5,-4},{8,-8},{5,5},{2,1},{-5,8}}, 0);
+			center += rowStep;
+		}
+		if (wildlife & 2) {
+			disc();
+			shape(0x7EE9AF, {{0,8},{-8,0},{-8,-5},{-5,-7},{-2,-7},{0,-4},{2,-7},{5,-7},{8,-5},{8,0}}, 0);
 		}
 
-		slot(boss ? 15 : 10, boss ? 1.5 : 1.8);
+		center = tierX;
+		yOffset = 0;
+		scale = 1.;
 		if (boss) {
-			// Gilded, pointed bezel with a jewel at each pole.
-			shape(0xF4CB79, {{0,-17},{6,-12},{14,-13},{12,-6},{15,0},{12,6},{14,13},{6,12},
-				{0,17},{-6,12},{-14,13},{-12,6},{-15,0},{-12,-6},{-14,-13},{-6,-12}});
-			shape(0x292027, {{0,-12},{9,-10},{12,0},{9,10},{0,12},{-9,10},{-12,0},{-9,-10}}, 1);
-			for (double y : {-13.5, 13.5}) {
-				shape(0xB43229, {{-2,y},{0,y-2},{2,y},{0,y+2}}, 0.8);
+			shape(0xEFC474, {{0,-17},{5,-13},{13,-13},{13,-5},{17,0},{13,5},{13,13},{5,13},
+				{0,17},{-5,13},{-13,13},{-13,5},{-17,0},{-13,-5},{-13,-13},{-5,-13}}, 0.8);
+			shape(ink, {{-11,-11},{11,-11},{11,11},{-11,11}}, 0);
+			for (double y : {-13., 13.}) {
+				shape(0xBC3031, {{-2,y},{0,y-2},{2,y},{0,y+2}}, 0.55);
 			}
+		} else {
+			shape(color, {{-12.7,-12.7},{12.7,-12.7},{12.7,12.7},{-12.7,12.7}}, 0.7);
+			shape(ink, {{-11.3,-11.3},{11.3,-11.3},{11.3,11.3},{-11.3,11.3}}, 0);
 		}
-
+		scale = 0.9;
 		switch (tier) {
 		case Tier::Novice:
 			shape(color, {{0,-9},{8,-6},{7,2},{4,7},{0,10},{-4,7},{-7,2},{-8,-6}});
@@ -142,7 +171,7 @@ namespace
 		}
 
 		for (unsigned i = 0; i < pluses; ++i) {
-			const double x = -(boss ? 22. : 16.) - 11 * i;
+			const double x = -(boss ? 26. : 21.) - 11 * i;
 			for (bool outline : { true, false }) {
 				clip.Invoke("lineStyle", std::array<Value, 3>{ (outline ? 4 : 2) * scale, outline ? ink : color, 100 });
 				point("moveTo", {x - 3.5, 0});
@@ -156,9 +185,101 @@ namespace
 
 namespace Scaleform
 {
-	void InfoBarBase::UpdateBadges(uint32_t level, bool boss, CreatureType type)
+	void InfoBarBase::UpdateCondition(ConditionBadge condition, double fraction)
 	{
-		if (_badgeLevel == level && _badgeBoss == boss && _badgeType == type) {
+		using Value = RE::GFxValue;
+		if (condition == ConditionBadge::None && _condition == condition) return;
+		constexpr unsigned segments = 40;
+		constexpr double radius = 11.;
+		constexpr double iconScale = 0.9;
+		const auto steps = static_cast<unsigned>(std::ceil(fraction * segments));
+		Value width, clip;
+		if (!_object.GetMember("fCurrentWidth", &width) || !width.IsNumber()) return;
+		const double w = width.GetNumber();
+		const bool redraw = _condition != condition || _conditionWidth != w;
+		if (!redraw && _ringSteps == steps) return;
+		if (!_object.GetMember("ConditionBadge", &clip) || !clip.IsDisplayObject()) {
+			if (!_object.CreateEmptyMovieClip(&clip, "ConditionBadge")) return;
+		}
+		Value rim;
+		if (!clip.GetMember("Timer", &rim) || !rim.IsDisplayObject()) {
+			if (!clip.CreateEmptyMovieClip(&rim, "Timer")) return;
+		}
+		_condition = condition;
+		_conditionWidth = w;
+		_ringSteps = steps;
+		if (redraw) clip.Invoke("clear");
+		rim.Invoke("clear");
+		if (condition == ConditionBadge::None) return;
+
+		constexpr uint32_t colors[] = { 0, 0xFFCB57, 0x75DCFF, 0xD49AFF, 0xFF8278, 0x8CCEC3 };
+		const auto color = colors[static_cast<size_t>(condition)];
+		const double center = w / 2 + (_barType == BarType::kBossInfoBar ? 22.6 : 16.);
+		// Start at twelve o'clock. Only the remaining arc changes between steps.
+		static const auto circle = [] {
+			std::array<Point, segments + 1> points{};
+			for (unsigned i = 0; i <= segments; ++i) {
+				const double a = 6.283185307179586 * i / segments;
+				points[i] = { -radius * std::sin(a), -radius * std::cos(a) };
+			}
+			return points;
+		}();
+		const auto arc = [&](Value& layer, uint32_t stroke, unsigned count) {
+			layer.Invoke("lineStyle", std::array<Value, 3>{ 1.8, stroke, 100 });
+			for (unsigned i = 0; i <= count; ++i) {
+				layer.Invoke(i ? "lineTo" : "moveTo", std::array<Value, 2>{ center + circle[i].x, circle[i].y });
+			}
+		};
+		arc(rim, color, steps);
+		if (!redraw) return;
+		clip.Invoke("beginFill", std::array<Value, 2>{ ink, 100 });
+		arc(clip, 0x51483D, segments);
+		clip.Invoke("endFill");
+		clip.Invoke("lineStyle");
+		const auto shape = [&](uint32_t fill, std::initializer_list<Point> path) {
+			clip.Invoke("beginFill", std::array<Value, 2>{ fill, 100 });
+			bool first = true;
+			for (const auto& p : path) {
+				clip.Invoke(first ? "moveTo" : "lineTo", std::array<Value, 2>{ center + p.x * iconScale, p.y * iconScale });
+				first = false;
+			}
+			clip.Invoke("lineTo", std::array<Value, 2>{ center + path.begin()->x * iconScale, path.begin()->y * iconScale });
+			clip.Invoke("endFill");
+		};
+		switch (condition) {
+		case ConditionBadge::Stagger:
+			shape(color, {{-9,-6},{-4,-7},{0,-10},{-4,1},{0,1},{-2,9},{-7,4},{-9,-1}});
+			shape(color, {{3,-8},{6,-6},{9,-6},{9,-1},{7,4},{0,10},{5,-2},{0,-2}});
+			break;
+		case ConditionBadge::Bound:
+			shape(color, {{-6,-2},{-6,-6},{0,-10},{6,-6},{6,-2},{4,-2},{4,-5},{0,-7},{-4,-5},{-4,-2}});
+			shape(color, {{-8,-3},{0,-2},{8,-3},{7,5},{0,10},{-7,5}});
+			shape(ink, {{-2,2},{0,-1},{2,2},{1,3},{2,6},{-2,6},{-1,3}});
+			break;
+		case ConditionBadge::Mind:
+			shape(color, {{-11,0},{-5,-5},{-2,-6},{0,-10},{2,-6},{5,-5},{11,0},{5,5},{2,6},{0,10},{-2,6},{-5,5}});
+			shape(ink, {{-8,0},{-3,-4},{3,-4},{8,0},{3,4},{-3,4}});
+			shape(color, {{-3,0},{0,-4},{3,0},{0,4}});
+			break;
+		case ConditionBadge::Silence:
+			shape(color, {{-10,0},{-3,-5},{0,-4},{3,-5},{10,0},{4,5},{-4,5}});
+			shape(ink, {{-8,0},{-2,-2},{2,-2},{8,0},{2,2},{-2,2}});
+			shape(ink, {{-8,6},{6,-9},{9,-6},{-6,9}});
+			shape(color, {{-7,8},{-6,4},{7,-8},{6,-4}});
+			break;
+		case ConditionBadge::Slow:
+			shape(color, {{-7,-8},{7,-8},{4,-5},{1,0},{4,5},{7,8},{-7,8},{-4,5},{-1,0},{-4,-5}});
+			shape(ink, {{-3,-6},{3,-6},{0,-1}});
+			shape(ink, {{-3,6},{0,3},{3,6}});
+			break;
+		default:
+			break;
+		}
+	}
+
+	void InfoBarBase::UpdateBadges(uint32_t level, bool boss, CreatureType type, bool hasSoul, uint8_t wildlife)
+	{
+		if (_badgeLevel == level && _badgeBoss == boss && _badgeType == type && _badgeHasSoul == hasSoul && _wildlife == wildlife) {
 			return;
 		}
 		RE::GFxValue indicator, badge;
@@ -172,14 +293,33 @@ namespace Scaleform
 		}
 		const bool wide = _barType == BarType::kBossInfoBar;
 		const auto mode = wide ? Settings::uBossBarIndicatorMode : Settings::uInfoBarIndicatorMode;
-		const float size = level && mode == InfoBarIndicatorMode::kSoulIcon ? 80.f : 100.f;
-		RE::GFxValue::DisplayInfo display;
-		display.SetScale(size, size);
-		indicator.SetDisplayInfo(display);
+		// The two SWFs use different registration points for the native gem.
+		const double anchor = wide ? -22.6 : 0.;
+		const bool soulMode = mode == InfoBarIndicatorMode::kSoulIcon;
+		if (soulMode) {
+			const double factor = level ? (wide ? 0.46 : 0.6) : 1.;
+			const double x = level ? (wide ? 15. : 15.5) : anchor;
+			const double y = level ? 14. : 0.;
+			const auto place = [&](const char* name, double localX, double size) {
+				RE::GFxValue part;
+				if (indicator.GetMember(name, &part) && part.IsDisplayObject()) {
+					RE::GFxValue::DisplayInfo display;
+					display.SetPosition(x - localX * factor, y);
+					display.SetScale(size * factor, size * factor);
+					display.SetAlpha(level && !hasSoul ? 0 : 100);
+					part.SetDisplayInfo(display);
+				}
+			};
+			place("Frame", anchor, 100.);
+			place("SoulIcon", 0., wide ? 66. : 50.);
+		}
 		if (level) {
 			const unsigned marks = level >= 120 ? 2 : level >= 100 ? 1 : 0;
-			DrawBadges(badge, CombatTier(level), marks, boss, wide, type);
+			const double tierX = soulMode ? (wide ? anchor : -5.5) : anchor - (wide ? 38 : 32);
+			DrawBadges(badge, CombatTier(level), marks, boss, tierX, type, wildlife);
 		}
+		_wildlife = wildlife;
+		_badgeHasSoul = hasSoul;
 		_badgeLevel = level;
 		_badgeBoss = boss;
 		_badgeType = type;
@@ -313,6 +453,14 @@ namespace Scaleform
 			SetWidgetState(WidgetStateMode::kAdd);
 		}
 
+		const auto nativeLevel = actor->GetLevel();
+		auto hudHandler = HUDHandler::GetSingleton();
+		const auto [targetLevel, namedBoss, serverSoul, type, wildlife, badge, expires, durationMs] =
+			hudHandler->GetCombatInfo(_refHandle, nativeLevel);
+		const double fraction = badge != ConditionBadge::None && durationMs ?
+			std::clamp(std::chrono::duration<double, std::milli>(expires - std::chrono::steady_clock::now()).count() / durationMs, 0., 1.) : 0.;
+		const auto condition = fraction > 0 ? badge : ConditionBadge::None;
+
 		TargetState targetState;
 		if (actor->IsDead()) {
 			targetState = kDead;
@@ -333,7 +481,7 @@ namespace Scaleform
 				if (_barType == BarType::kBossInfoBar) {
 					return !bIsTeammate && actor->IsInCombat() && actor->IsHostileToActor(playerCharacter);
 				} else if (_barType == BarType::kActorInfoBar) {
-					if (targetType > kTarget && !actor->IsInCombat()) {
+					if (targetType > kTarget && condition == ConditionBadge::None && !actor->IsInCombat()) {
 						return false;
 					}
 					switch (targetType) {
@@ -371,10 +519,6 @@ namespace Scaleform
 		}
 
 		auto targetName = NPCNameProvider::GetSingleton()->GetName(actor);
-		const auto nativeLevel = actor->GetLevel();
-		auto hudHandler = HUDHandler::GetSingleton();
-		const auto [targetLevel, namedBoss, serverSoul, type] = hudHandler->GetCombatInfo(_refHandle, nativeLevel);
-
 		uint32_t levelColor = Settings::uDefaultColor;
 		uint32_t outlineColor = Settings::uDefaultColorOutline;
 		if (bIsTeammate) {
@@ -446,12 +590,13 @@ namespace Scaleform
 			_lastSoul = serverSoul;
 		}
 		_object.Invoke("updateData", nullptr, args, 18);
+		UpdateCondition(targetState == kDead ? ConditionBadge::None : condition, fraction);
 		const bool bossBar = _barType == BarType::kBossInfoBar;
 		const bool showIndicator = bossBar ? Settings::bBossBarDisplayIndicator :
 			static_cast<uint32_t>(Settings::uInfoBarDisplayIndicator) > targetType;
 		if (showIndicator) {
 			const bool showBadges = serverSoul >= 0 && (!bIsTeammate || type == CreatureType::Summoned || type == CreatureType::Pet);
-			UpdateBadges(showBadges ? targetLevel : 0, showBadges && (bossBar || namedBoss), showBadges ? type : CreatureType::None);
+			UpdateBadges(showBadges ? targetLevel : 0, showBadges && (bossBar || namedBoss), showBadges ? type : CreatureType::None, soulType != 0, showBadges ? wildlife : 0);
 		}
 
 		if (hudHandler && hudHandler->bSpecialFunctionsProvided) {

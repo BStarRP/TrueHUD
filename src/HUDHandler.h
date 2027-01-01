@@ -40,6 +40,10 @@ public:
 		bool boss;
 		int soul = -1;
 		CreatureType type = CreatureType::None;
+		uint8_t wildlife = 0;
+		ConditionBadge condition = ConditionBadge::None;
+		std::chrono::steady_clock::time_point expires{};
+		uint32_t durationMs = 0;
 	};
 	CombatInfo GetCombatInfo(RE::ObjectRefHandle a_handle, uint32_t a_nativeLevel) const;
 

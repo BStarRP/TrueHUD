@@ -1,4 +1,5 @@
 #include "HUDHandler.h"
+#include <charconv>
 
 #include "Offsets.h"
 #include "Settings.h"
@@ -23,25 +24,67 @@ void HUDHandler::Register()
 
 HUDHandler::EventResult HUDHandler::ProcessEvent(const SKSE::ModCallbackEvent* a_event, RE::BSTEventSource<SKSE::ModCallbackEvent>*)
 {
+	if (a_event && a_event->eventName == "SkyMP_Condition" && a_event->sender &&
+		a_event->numArg >= 0 && a_event->numArg <= 86400000) {
+		// owner:condition:durationMs, with the remaining milliseconds in numArg.
+		const std::string_view data = a_event->strArg.c_str();
+		const auto sep = data.find(':');
+		if (sep == data.npos || sep + 3 >= data.size() || data[sep + 2] != ':') return EventResult::kContinue;
+		const auto code = data[sep + 1] - '0';
+		uint32_t duration = 0;
+		const auto end = data.data() + data.size();
+		auto parsed = std::from_chars(data.data() + sep + 3, end, duration);
+		if (code < 0 || code > static_cast<int>(ConditionBadge::Slow) ||
+			parsed.ec != std::errc{} || parsed.ptr != end) return EventResult::kContinue;
+		if (auto actor = a_event->sender->As<RE::Actor>()) {
+			const auto handle = actor->GetHandle();
+			const auto remaining = static_cast<uint32_t>(a_event->numArg);
+			const auto condition = remaining ? static_cast<ConditionBadge>(code) : ConditionBadge::None;
+			{
+				Locker locker(_lock);
+				auto& info = _combatInfo[handle];
+				info.condition = condition;
+				info.expires = std::chrono::steady_clock::now() + std::chrono::milliseconds(remaining);
+				info.durationMs = (std::max)(duration, remaining);
+				if (!info.level && condition == ConditionBadge::None) _combatInfo.erase(handle);
+			}
+			if (condition != ConditionBadge::None && data.substr(0, sep) == "player") {
+				AddActorInfoBar(handle);
+			}
+		}
+		return EventResult::kContinue;
+	}
 	if (a_event && a_event->eventName == "SkyMP_CombatLevel" && a_event->sender &&
 		a_event->numArg >= 1 && a_event->numArg <= 65535) {
 		if (auto actor = a_event->sender->As<RE::Actor>()) {
-			// SkyMP sends rank:type:soul. A missing soul keeps the native indicator.
+			// SkyMP sends rank:type[+wildlife]:soul. A missing soul keeps the native indicator.
 			const std::string_view data = a_event->strArg.c_str();
 			CombatInfo info{ static_cast<uint32_t>(a_event->numArg), data.starts_with("boss") };
 			const auto first = data.find(':');
 			const auto last = data.rfind(':');
 			if (first < last && last + 2 == data.size() && data.back() >= '0' && data.back() <= '6') {
 				info.soul = data.back() - '0';
-				const auto type = data.substr(first + 1, last - first - 1);
+				auto type = data.substr(first + 1, last - first - 1);
+				if (type.size() >= 2 && type[type.size()-2] == '+' && type.back() >= '1' && type.back() <= '3') {
+					info.wildlife = type.back() - '0';
+					type.remove_suffix(2);
+				}
 				if (type == "undead") info.type = CreatureType::Undead;
 				else if (type == "construct") info.type = CreatureType::Construct;
 				else if (type == "daedra") info.type = CreatureType::Daedra;
 				else if (type == "summoned") info.type = CreatureType::Summoned;
 				else if (type == "pet") info.type = CreatureType::Pet;
+				else if (type == "animal") info.type = CreatureType::Animal;
+				else if (type == "humanoid") info.type = CreatureType::Humanoid;
+				else if (type == "creature") info.type = CreatureType::Creature;
+				else if (type == "dragon") info.type = CreatureType::Dragon;
 			}
 			Locker locker(_lock);
-			_combatInfo[actor->GetHandle()] = info;
+			auto& current = _combatInfo[actor->GetHandle()];
+			info.condition = current.condition;
+			info.expires = current.expires;
+			info.durationMs = current.durationMs;
+			current = info;
 			if (_combatInfo.size() % 128 == 0) {
 				std::erase_if(_combatInfo, [](const auto& entry) { return !entry.first.get(); });
 			}
@@ -54,7 +97,9 @@ HUDHandler::CombatInfo HUDHandler::GetCombatInfo(RE::ObjectRefHandle a_handle, u
 {
 	Locker locker(_lock);
 	auto it = _combatInfo.find(a_handle);
-	return it == _combatInfo.end() ? CombatInfo{ a_nativeLevel, false } : it->second;
+	auto info = it == _combatInfo.end() ? CombatInfo{} : it->second;
+	if (!info.level) info.level = a_nativeLevel;
+	return info;
 }
 
 // On combat start, add info/boss bar; on combat end, remove bar

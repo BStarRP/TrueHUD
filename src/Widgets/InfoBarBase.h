@@ -1,7 +1,9 @@
 #pragma once
 #include "TrueHUDAPI.h"
 
-enum class CreatureType : uint8_t { None, Undead, Construct, Daedra, Summoned, Pet };
+enum class CreatureType : uint8_t { None, Undead, Construct, Daedra, Summoned, Pet, Animal, Humanoid, Creature, Dragon };
+
+enum class ConditionBadge : uint8_t { None, Stagger, Bound, Mind, Silence, Slow };
 
 namespace Scaleform
 {
@@ -61,7 +63,13 @@ namespace Scaleform
 
 		virtual void UpdateInfo();
 
-		void UpdateBadges(uint32_t level, bool boss, CreatureType type);
+		void UpdateBadges(uint32_t level, bool boss, CreatureType type, bool hasSoul, uint8_t wildlife);
+		void UpdateCondition(ConditionBadge condition, double fraction);
+		unsigned _ringSteps = 0;
+		ConditionBadge _condition = ConditionBadge::None;
+		double _conditionWidth = 0;
+		bool _badgeHasSoul = false;
+		uint8_t _wildlife = 0;
 		CreatureType _badgeType = CreatureType::None;
 		int _lastSoul = -1;
 		uint32_t _badgeLevel = 0;
